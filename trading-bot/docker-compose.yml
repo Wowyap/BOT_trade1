@@ -1,0 +1,85 @@
+﻿services:
+  ib-gateway:
+    image: ghcr.io/gnzsnz/ib-gateway:stable
+    container_name: trading-bot-ib-gateway
+    ports:
+      - "4002:4002"
+      - "4001:4001"
+      - "5900:5900"
+    environment:
+      - TWS_USERID=${IB_USERNAME}
+      - TWS_PASSWORD=${IB_PASSWORD}
+      - TRADING_MODE=${TRADING_MODE}
+      - TWS_ACCEPT_INCOMING=yes
+      - READ_ONLY_API=no
+      - VNC_SERVER_PASSWORD=${VNC_PASSWORD}
+      - TWOFA_TIMEOUT_ACTION=restart
+    volumes:
+      # שינוי קריטי: שימוש בווליום מנוהל במקום תיקייה מקומית
+      - ibkr_conf:/root/Jts
+    restart: unless-stopped
+    networks:
+      - trading-network
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: trading-bot-backend
+    ports:
+      - "8000:8000"
+    environment:
+      - TELEGRAM_TOKEN=${TELEGRAM_TOKEN}
+      - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID}
+      - IB_HOST=ib-gateway
+      - IB_PORT=${IB_PORT}
+      - IB_CLIENT_ID=${IB_CLIENT_ID}
+      - MAX_POSITIONS=${MAX_POSITIONS}
+      - POSITION_SIZE=${POSITION_SIZE}
+      - DEFAULT_STOP_LOSS=${DEFAULT_STOP_LOSS}
+      - MAX_STOP_LOSS=${MAX_STOP_LOSS}
+      - DEFAULT_TAKE_PROFIT=${DEFAULT_TAKE_PROFIT}
+      - DAILY_LOSS_LIMIT=${DAILY_LOSS_LIMIT}
+      - DEBUG=${DEBUG}
+      - LOG_LEVEL=${LOG_LEVEL}
+    volumes:
+      - ./data:/app/data
+      - ./logs:/app/logs
+    depends_on:
+      - ib-gateway
+      - redis
+    restart: unless-stopped
+    networks:
+      - trading-network
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: trading-bot-frontend
+    ports:
+      - "3000:3000"
+    environment:
+      - REACT_APP_API_URL=http://localhost:8000
+    depends_on:
+      - backend
+    restart: unless-stopped
+    networks:
+      - trading-network
+
+  redis:
+    image: redis:alpine
+    container_name: trading-bot-redis
+    volumes:
+      - ./data/redis:/data
+    restart: unless-stopped
+    networks:
+      - trading-network
+
+networks:
+  trading-network:
+    driver: bridge
+
+# הגדרת הווליום החדש
+volumes:
+  ibkr_conf:
